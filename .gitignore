@@ -1,0 +1,6 @@
+# Ignore the data pack folder
+ridgeline_data_pack (2)/
+
+# Ignore temporary python cache files
+__pycache__/
+*.pyc
