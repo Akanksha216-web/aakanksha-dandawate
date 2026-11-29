@@ -2,7 +2,7 @@
 
 **Full Name:** Aakanksha Narayan Dandawate  
 **Email:** aakankshadandawate@gmail.com  
-**Video:** [Add 3-minute demonstration video link here]  
+**Video:** https://youtu.be/yBo2jhNNsoo 
 **Run:** `python checker.py "<data_pack_folder>"`
 
 ## 1. Project Overview
