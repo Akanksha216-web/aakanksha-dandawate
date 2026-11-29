@@ -36,6 +36,28 @@ def format_timestamp(timestamp):
     return timestamp.strftime("%Y-%m-%d %H:%M")
 
 
+def format_duration(interval):
+    """Format a pandas time interval as readable days, hours and minutes."""
+
+    total_minutes = int(interval.total_seconds() // 60)
+
+    days, remaining_minutes = divmod(total_minutes, 24 * 60)
+    hours, minutes = divmod(remaining_minutes, 60)
+
+    parts = []
+
+    if days:
+        parts.append(f"{days} day{'s' if days != 1 else ''}")
+
+    if hours:
+        parts.append(f"{hours} hour{'s' if hours != 1 else ''}")
+
+    if minutes:
+        parts.append(f"{minutes} minute{'s' if minutes != 1 else ''}")
+
+    return " ".join(parts) if parts else "0 minutes"
+
+
 def load_station_files(data_pack):
     """Load and validate all station CSV files in the data pack."""
 
@@ -157,15 +179,15 @@ def detect_timestamp_issues(station_id, df):
             issue = "exact duplicate records"
             action = "correct"
             note = (
-                "Repeated records have identical timestamps and "
-                "measurements; retain one copy of each exact record."
+                "Repeated records have identical timestamps and measurements, "
+                "so retain one copy of each exact record."
             )
         else:
             issue = "duplicate timestamps with conflicting measurements"
             action = "keep"
             note = (
-                "Different measurements share timestamps; preserve "
-                "the records pending clock-alignment investigation."
+                "Different measurements share duplicate timestamps, so preserve both "
+                "records pending GPS-based clock-alignment review."
             )
 
         flags.append({
@@ -211,15 +233,13 @@ def detect_timestamp_issues(station_id, df):
                 "issue": "missing timestamp interval",
                 "action": "keep",
                 "note": (
-                    f"A gap of {interval} occurs between records, "
-                    f"equivalent to approximately {missing_count:g} "
-                    "missing ten-minute intervals. Do not interpolate."
+                    f"A gap of {format_duration(interval)} represents approximately "
+                    f"{missing_count:g} missing ten-minute intervals, which must remain "
+                    "missing rather than be interpolated."
                 )
             })
 
     return flags
-
-
 
 
 def detect_physical_range_issues(station_id, df):
@@ -266,16 +286,267 @@ def detect_physical_range_issues(station_id, df):
             "issue": "relative humidity saturation and out-of-range readings",
             "action": "exclude",
             "note": (
-                f"{invalid_count} of {len(episode)} readings "
-                "are above 100% relative humidity. "
-                "Preserve original values and exclude affected "
-                "readings from humidity analysis."
+                f"{invalid_count} of {len(episode)} readings exceed 100% relative humidity; "
+                "exclude only those out-of-range readings and preserve the original values."
             )
         })
 
     return flags
 
 
+def detect_network_pressure_steps(stations):
+    """Detect abrupt station-specific pressure changes."""
+
+    flags = []
+
+    pressure_series = {}
+
+    # Prepare one pressure series per station.
+    for station_id, df in stations.items():
+
+        valid = df.dropna(
+            subset=["timestamp_utc", "pressure_hpa"]
+        ).copy()
+
+        # Exclude stations with conflicting duplicate timestamps.
+        duplicate_rows = valid[
+            valid["timestamp_utc"].duplicated(keep=False)
+        ]
+
+        if not duplicate_rows.empty:
+
+            conflicting = (
+                duplicate_rows.groupby("timestamp_utc")["pressure_hpa"]
+                .nunique()
+                .gt(1)
+                .any()
+            )
+
+            if conflicting:
+                continue
+
+        valid = valid.drop_duplicates(
+            subset=["timestamp_utc"],
+            keep="first"
+        )
+
+        series = valid.set_index(
+            "timestamp_utc"
+        )["pressure_hpa"].sort_index()
+
+        pressure_series[station_id] = series
+
+    if len(pressure_series) < 4:
+        return flags
+
+    # Align all station measurements by timestamp.
+    pressure = pd.concat(
+        pressure_series,
+        axis=1
+    ).sort_index()
+
+    # Calculate ten-minute pressure changes.
+    changes = pressure.diff()
+
+    # Only retain changes across consecutive ten-minute intervals.
+    consecutive = (
+        pressure.index.to_series().diff()
+        == pd.Timedelta(minutes=10)
+    )
+
+    changes = changes.where(consecutive, axis=0)
+
+    # Compare each station against the median change
+    # observed at the other available stations.
+    for station_id in pressure.columns:
+
+        station_change = changes[station_id]
+
+        peer_changes = changes.drop(
+            columns=station_id
+        )
+
+        peer_median = peer_changes.median(axis=1)
+        peer_count = peer_changes.count(axis=1)
+
+        adjusted_change = station_change - peer_median
+
+        suspicious = (
+            (adjusted_change.abs() >= 3.0)
+            & (peer_count >= 3)
+        )
+
+        event_times = pressure.index[suspicious.fillna(False)]
+
+        for event_time in event_times:
+
+            position = pressure.index.get_loc(event_time)
+
+            previous_time = pressure.index[position - 1]
+
+            flags.append({
+                "station_id": station_id,
+                "channel": "pressure_hpa",
+                "start_utc": format_timestamp(previous_time),
+                "end_utc": format_timestamp(event_time),
+                "issue": "station-specific pressure discontinuity",
+                "action": "keep",
+                "note": (
+                    f"Pressure changed by {station_change.loc[event_time]:+.2f} hPa "
+                    f"while the median change at other stations was "
+                    f"{peer_median.loc[event_time]:+.2f} hPa, so preserve original "
+                    "values pending calibration review."
+                )
+            })
+
+    return flags
+
+
+def detect_network_wind_changes(stations):
+    """Detect sustained station-specific changes in daily wind speed."""
+
+    flags = []
+    daily_wind = {}
+
+    # Prepare daily wind-speed summaries for each station.
+    for station_id, df in stations.items():
+
+        valid = df.dropna(
+            subset=["timestamp_utc", "wind_kmh"]
+        ).copy()
+
+        # Exclude stations with conflicting duplicate wind measurements.
+        duplicate_rows = valid[
+            valid["timestamp_utc"].duplicated(keep=False)
+        ]
+
+        if not duplicate_rows.empty:
+
+            conflicting = (
+                duplicate_rows.groupby("timestamp_utc")["wind_kmh"]
+                .nunique()
+                .gt(1)
+                .any()
+            )
+
+            if conflicting:
+                continue
+
+        valid = valid.drop_duplicates(
+            subset=["timestamp_utc"],
+            keep="first"
+        )
+
+        series = (
+            valid.set_index("timestamp_utc")["wind_kmh"]
+            .sort_index()
+        )
+
+        daily_median = series.resample("D").median()
+        daily_count = series.resample("D").count()
+
+        # Ignore incomplete days with fewer than 72 observations.
+        daily_median = daily_median.where(daily_count >= 72)
+
+        daily_wind[station_id] = daily_median
+
+    if len(daily_wind) < 4:
+        return flags
+
+    wind = pd.concat(
+        daily_wind,
+        axis=1
+    ).sort_index()
+
+    # Compare each station against the other stations.
+    for station_id in wind.columns:
+
+        station_values = wind[station_id]
+
+        peer_values = wind.drop(
+            columns=station_id
+        )
+
+        peer_median = peer_values.median(axis=1)
+        peer_count = peer_values.count(axis=1)
+
+        valid_comparison = (
+            (peer_count >= 3)
+            & (peer_median > 0)
+        )
+
+        relative_wind = (
+            station_values / peer_median
+        ).where(valid_comparison)
+
+        # Establish a baseline using the preceding seven days.
+        baseline = (
+            relative_wind.shift(1)
+            .rolling(window=7, min_periods=4)
+            .median()
+        )
+
+        # Flag a reduction of at least 50% relative to baseline.
+        suspicious = (
+            (relative_wind < baseline * 0.5)
+            & baseline.notna()
+        )
+
+        suspicious_dates = relative_wind.index[
+            suspicious.fillna(False)
+        ]
+
+        if len(suspicious_dates) < 2:
+            continue
+
+        # Retain only consecutive suspicious days.
+        date_series = pd.Series(
+            suspicious_dates,
+            index=suspicious_dates
+        )
+
+        episode_ids = (
+            date_series.diff() > pd.Timedelta(days=1)
+        ).cumsum()
+
+        for _, episode_dates in date_series.groupby(episode_ids):
+
+            if len(episode_dates) < 2:
+                continue
+
+            start_date = episode_dates.iloc[0]
+            end_date = episode_dates.iloc[-1]
+
+            start = start_date
+            end = end_date + pd.Timedelta(
+                hours=23,
+                minutes=50
+            )
+
+            observed_ratio = relative_wind.loc[
+                episode_dates.index
+            ].median()
+
+            baseline_ratio = baseline.loc[
+                episode_dates.index
+            ].median()
+
+            flags.append({
+                "station_id": station_id,
+                "channel": "wind_kmh",
+                "start_utc": format_timestamp(start),
+                "end_utc": format_timestamp(end),
+                "issue": "sustained station-specific wind-speed reduction",
+                "action": "keep",
+                "note": (
+                    f"Median relative wind speed fell to {observed_ratio:.2f} of the "
+                    f"peer-station median against a preceding baseline of "
+                    f"{baseline_ratio:.2f}, so preserve original values pending "
+                    "instrument and calibration review."
+                )
+            })
+
+    return flags
 
 
 def main():
@@ -301,17 +572,23 @@ def main():
     for station_id, df in stations.items():
 
         timestamp_flags = detect_timestamp_issues(
-        station_id,
-        df
-    )
+            station_id,
+            df
+        )
 
         range_flags = detect_physical_range_issues(
-        station_id,
-        df
-    )
+            station_id,
+            df
+        )
 
         flags.extend(timestamp_flags)
         flags.extend(range_flags)
+
+    pressure_flags = detect_network_pressure_steps(stations)
+    flags.extend(pressure_flags)
+
+    wind_flags = detect_network_wind_changes(stations)
+    flags.extend(wind_flags)
 
     # Create and save the flags CSV
     flags_df = pd.DataFrame(

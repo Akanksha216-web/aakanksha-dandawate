@@ -15,3 +15,8 @@ __pycache__/
 # Editor and operating system files
 .vscode/
 .DS_Store
+
+# Local synthetic testing files
+create_synthetic_pack.py
+synthetic_pack/
+synthetic_test_output/
