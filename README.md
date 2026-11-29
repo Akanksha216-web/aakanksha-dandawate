@@ -3,7 +3,7 @@
 **Full Name:** Aakanksha Narayan Dandawate  
 **Email:** aakankshadandawate@gmail.com  
 **Video:** https://youtu.be/yBo2jhNNsoo 
-**Run:** `python checker.py "<data_pack_folder>"`
+**Run:** `python checker.py "ridgeline_data_pack (2)"`
 
 ## 1. Project Overview
 
