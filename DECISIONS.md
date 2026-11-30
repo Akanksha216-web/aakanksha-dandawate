@@ -1,17 +1,15 @@
 # Decisions
 
 ## 1. The Visit
-I would send the technician to **S07 Riverbend Farm** first. I considered four factors: severity of the suspected problem, number of affected channels, whether the problem is continuing, and whether a physical visit can resolve it more effectively than remote investigation.
-S07 had damaged anemometer cups, which were replaced with a different-brand instrument on March 26. After the replacement, its wind-speed ratio relative to peer stations dropped from a previous seven-day baseline of 0.97 to 0.25, a reduction of approximately 74.2%. This is a substantial and sustained change.
-During the one-hour visit, the technician should first verify the replacement instrument's model and output specifications against the logger configuration. Next, they should check its mounting, orientation, rotor movement, bearings, obstructions and wiring. Finally, its readings should be compared with a calibrated handheld or reference anemometer. A matching connector does not necessarily mean that the replacement instrument is measurement-compatible.
-I considered the other stations as well. S06 has a six-hour timestamp discrepancy affecting the time alignment of all measurement channels, while S02 has a pressure shift following an uncalibrated pressure-board replacement. Both require attention, but S06 has a candidate retrospective timestamp correction, and S02's issue is limited to pressure. S05 has humidity readings above 100% that can be selectively excluded. S08 has missing and duplicated records, which require data handling rather than an immediate physical repair. The maintenance records for S01, S03 and S04 do not establish a comparable unresolved issue.
-S06 is therefore my second priority and S02 my third. I believe S07 offers the greatest opportunity for useful physical investigation during the limited visit.
+I would send the technician to S06 South Hills Fire Station first. To come to this decision, I considered the issue's severity, how many channels it affects, whether it is ongoing, and what a visit could establish.
+After the battery replacement and reboot on March 24, S06 showed a six-hour timestamp difference across all channels. GPS records support the shift, which continues after reboot. Adding six hours to affected timestamps creates a continuous ten-minute timeline without duplicates. This raises a data-integrity concern.
+During the one-hour visit, the technician should check the logger's clock, UTC and time-zone settings, and synchronisation after reboot. They should compare timestamps with GPS time and see whether the battery change or restart affected the clock. The adjustment is supported by the data, but must be verified before use. Original timestamps should be preserved separately.
+I also considered the other stations. At S07, damaged anemometer cups were replaced with a different-brand instrument on March 26. Its wind-speed ratio against peer stations fell from a seven-day baseline of 0.97 to 0.25, a reduction of about 74.2%. S02 has a pressure shift after a replacement pressure board was fitted without calibration. Both need attention, but S07's issue affects wind measurements, while S02's is limited to pressure. At S05, humidity readings above 100% can be excluded from analysis. S08 has missing and duplicated records, requiring data handling rather than an immediate repair. Maintenance records for S01, S03 and S04 do not show another issue of similar urgency.
+S07 is my second priority and S02 my third. S06 deserves the first visit because its timing issue affects every channel.
 
 ## 2. My Least Certain Call
 My least certain decision is the proposed six-hour timestamp correction for S06.
-
 The maintenance log records a battery replacement and reboot on March 24. GPS timestamps show an approximately six-hour difference after the transition. Adding six hours produces a continuous ten-minute timeline, starting March 1 at 00:00 UTC and ending April 11 at 23:50 UTC, without duplicate timestamps.
-
 However, this does not establish the exact cause. The logger clock appeared correct on its screen, but its stored timestamps may have used a different time configuration. The most useful additional evidence would be the logger's recorded UTC and time-zone configuration immediately after the reboot. I would preserve the original timestamps and store corrected timestamps separately.
 
 ## 3. Where AI Was Wrong

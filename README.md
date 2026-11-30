@@ -23,15 +23,31 @@ The objective is to produce actionable flags that help determine which measureme
 ```text
 aakanksha-dandawate/
 │
+├── ai_logs/
+│   ├── README.md
+│   └── session_transcript.md
+│
 ├── analysis/
 │   └── inspect_data.py
 │
 ├── checker.py
 ├── flags.csv
+├── DECISIONS.md
+├── report.pdf
 ├── requirements.txt
 ├── README.md
 └── .gitignore
 ```
+### Key Files
+
+- `checker.py`: Main Python script for checking weather station data quality.
+- `flags.csv`: Generated report containing identified data-quality issues.
+- `DECISIONS.md`: Documents investigation priorities, reasoning and decisions.
+- `report.pdf`: Final weather network health report.
+- `analysis/inspect_data.py`: Script used for inspecting and analysing the dataset.
+- `ai_logs/`: Contains AI usage documentation and session transcript.
+- `requirements.txt`: Lists the Python dependencies required to run the checker.
+- `.gitignore`: Excludes local files and folders that should not be committed to the repository.
 
 ## 3. Prerequisites
 
@@ -68,6 +84,8 @@ pip install -r requirements.txt
 ```
 
 ## 6. Running the Checker
+
+Note: The assessment data pack is not included in this repository. Download or obtain the supplied data pack separately and extract it before running the checker.
 
 The input data pack must contain a `data` directory with station CSV files.
 
@@ -111,11 +129,11 @@ The generated `flags.csv` contains the following columns:
 | `note` | Evidence supporting the flag and recommended handling |
 
 The checker preserves original measurements. Its flags are recommendations for review, not automatic modifications to the input data.
+The repository includes flags.csv, containing the results generated from the supplied eight-station dataset. Running the checker with another data pack generates a new flags.csv in the current working directory, replacing the existing output.
 
 ## 8. Detection Approach
 
 ### Timestamp and record integrity
-
 - Identifies unparseable timestamps.
 - Detects duplicate timestamps.
 - Distinguishes exact duplicate records from conflicting measurements.
@@ -123,50 +141,33 @@ The checker preserves original measurements. Its flags are recommendations for r
 - Does not interpolate missing observations.
 
 ### Physical range checks
-
 - Identifies relative humidity saturation episodes.
 - Flags episodes containing readings above 100%.
 - Recommends excluding only individual readings above 100% from humidity analysis while preserving the original records.
 
 ### Network pressure comparison
-
 - Calculates ten-minute pressure changes for individual stations.
 - Compares each station's pressure change against the median change at other available stations.
 - Flags unusually large station-specific changes for calibration review.
 
 ### Network wind comparison
-
 - Calculates daily median wind speed.
 - Excludes incomplete daily summaries from comparisons.
 - Compares each station against the median of other stations.
 - Uses a preceding seven-day relative baseline to identify sustained reductions.
 
 ## 9. Testing and Validation
-
 The checker was executed against the supplied eight-station data pack.
 
 **Original data pack results:**
 - Stations loaded: 8
 - Flags generated: 9
 
-A separate synthetic dataset containing five stations was also used to test portability.
+**Synthetic data testing:**
 
-The synthetic test introduced:
-
-- A pressure discontinuity of +4.50 hPa.
-- A 40-minute missing interval representing three missing records.
-- A sustained wind-speed reduction to 0.30 of the peer-station median, against a baseline ratio of 1.00.
-
-**Synthetic test results:**
-- Stations loaded: 5
-- Flags generated: 3
-- All three deliberately introduced anomalies were detected.
-- Generated notes reflected the synthetic values rather than the original dataset's values.
-
-This test verifies the checker against a small modified dataset; it does not establish detection performance across all possible data conditions.
+The checker was also tested using a synthetic data pack with a different number of stations and deliberately introduced anomalies, including a pressure discontinuity, a missing time interval and a sustained wind-speed reduction. The results were reviewed to check whether the detection logic adapted to the input data rather than relying on fixed station-specific values.
 
 ## 10. Limitations
-
 - Pressure and wind thresholds are heuristic indicators and do not establish physical sensor failure.
 - Network comparisons depend on the availability and quality of peer-station observations.
 - GPS/NMEA clock alignment is investigated separately and is not automatically corrected by the checker.
@@ -175,7 +176,5 @@ This test verifies the checker against a small modified dataset; it does not est
 - Flags should be reviewed alongside maintenance records and other available evidence before making final data-use decisions.
 
 ## 11. Data Provenance
-
 The supplied weather values are based on ERA5 reanalysis data accessed through the Open-Meteo archive API. The station names, locations, hardware descriptions and maintenance records are fictional elements of the assessment scenario.
-
 The analysis therefore identifies data anomalies and consistency issues within the supplied dataset; it does not independently establish physical sensor failures.
